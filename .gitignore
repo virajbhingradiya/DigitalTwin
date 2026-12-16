@@ -1,0 +1,10 @@
+.venv/
+__pycache__/
+.pytest_cache/
+.ipynb_checkpoints/
+outputs/
+*.part
+.DS_Store
+# the small data files ship with the repo. these two are downloaded when needed
+data/cwru/
+data/paderborn/raw/
