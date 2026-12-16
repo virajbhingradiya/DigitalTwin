@@ -36,7 +36,7 @@ from src.models import (classification_metrics, evaluate_classifiers, make_class
 from src.policies import BeliefMDPPolicy, OraclePolicy, ReactivePolicy, ThresholdPolicy, value_iteration
 from src.scheduler import failure_risk, schedule_cost, schedule_greedy, schedule_milp
 from src.simulation import FAILED, Costs, MaintenanceEnvironment, run_episode
-from src.twin import DigitalTwin, Equipment
+from src.twin import DigitalTwin, Equipment, replay_observations
 
 DATA_EXPERIMENTS = ('paderborn', 'diagnosis', 'health', 'rul', 'robustness')
 SIM_EXPERIMENTS = ('maintenance', 'scheduling')
@@ -98,7 +98,7 @@ def exp_paderborn(a):
             'vibration_with_offset': vib, 'fused_with_offset': vib + cur}
     preds, windows, shaps, shift = [], [], [], []
     for fold in sorted(df['fold'].unique()):
-        train, test = df[df['fold'] != fold], df[df['fold'] == fold]
+        train, test = data.split_by_bearing(df, fold)
         for modality, use in cols.items():
             table, fitted = evaluate_classifiers(train[use], train['label'], test[use], test['label'], a.seed,
                                                  calibrate=modality == 'fused', groups=train['bearing'])
@@ -170,13 +170,11 @@ def _ims(a):
 
 def _replay(hmm, z, times, **twin_args):
     twin = DigitalTwin(hmm, Equipment(f'ims-test2-bearing{IMS_HELDOUT_BEARING}'), **twin_args)
-    risk, latency = [], []
-    for value, ts in zip(z, times):
-        start = time.perf_counter()
+    risk = []
+    for value, ts in replay_observations(z, times):
         twin.update(value, ts)
-        latency.append((time.perf_counter() - start) * 1000)
         risk.append(twin.worst_state_probability(10))
-    return twin.history_frame().assign(worst_state_risk_10=risk), np.array(latency)
+    return twin.history_frame().assign(worst_state_risk_10=risk), np.array(twin.latency_ms)
 
 
 def _hours_before_end(times, mask):
