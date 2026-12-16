@@ -1,6 +1,9 @@
 """the digital twin: an equipment record plus a sequential hmm health belief."""
 from __future__ import annotations
 
+import functools
+import time
+from collections import deque
 from dataclasses import dataclass, field
 
 import numpy as np
@@ -18,6 +21,27 @@ class Equipment:
     metadata: dict = field(default_factory=dict)
 
 
+def timed(method):
+    """decorator: append the run time of every call, in ms, to self.latency_ms."""
+    @functools.wraps(method)
+    def wrapper(self, *args, **kwargs):
+        start = time.perf_counter()
+        result = method(self, *args, **kwargs)
+        self.latency_ms.append((time.perf_counter() - start) * 1000)
+        return result
+    return wrapper
+
+
+def replay_observations(readings, timestamps=None):
+    """generator: yield recorded (reading, timestamp) pairs one at a time, as a live sensor would."""
+    if timestamps is None:
+        timestamps = [None] * len(readings)
+    if len(readings) != len(timestamps):
+        raise ValueError('need one timestamp per reading')
+    for reading, timestamp in zip(readings, timestamps):
+        yield float(reading), timestamp
+
+
 class DigitalTwin:
     """keeps b_t(j) = p(state_t = j | z_1..t) up to date as readings arrive.
 
@@ -25,10 +49,12 @@ class DigitalTwin:
         expected transition counts, as in the notebook's adaptive hmm.
     memoryless: ablation switch; each belief uses only the latest reading.
     severity is belief @ linspace(0, 1, S); alerts fire at warning/critical.
+    recent holds the last `window` readings. str(twin) is a one-line health summary
+    and len(twin) is the number of readings processed.
     """
 
     def __init__(self, hmm, equipment, forgetting=None, prior_strength=100.0,
-                 memoryless=False, warning=0.5, critical=0.8):
+                 memoryless=False, warning=0.5, critical=0.8, window=20):
         check_hmm(hmm)
         if forgetting is not None and not 0 < forgetting <= 1:
             raise ValueError('forgetting must be in (0, 1]')
@@ -43,7 +69,17 @@ class DigitalTwin:
         self.warning, self.critical = warning, critical
         self.levels = np.linspace(0, 1, len(hmm['means']))
         self.history = []
+        self.recent = deque(maxlen=window)  # the oldest reading drops out by itself
+        self.latency_ms = []
         self.reset()
+
+    def __len__(self):
+        return len(self.history)
+
+    def __str__(self):
+        text = (f'{self.equipment.equipment_id}: {self.alert}, severity {self.severity:.2f}, '
+                f'most likely state {int(np.argmax(self.belief)) + 1} of {self.n_states}, {len(self)} readings')
+        return text + (f', recent mean {np.mean(self.recent):.2f}' if self.recent else '')
 
     @property
     def n_states(self):
@@ -61,6 +97,7 @@ class DigitalTwin:
             raise ValueError(f'state must be in 0..{self.n_states - 1}')
         self.belief = np.eye(self.n_states)[state]
 
+    @timed
     def update(self, z, timestamp=None):
         """assimilate one reading and return the new belief."""
         z = float(z)
@@ -75,6 +112,7 @@ class DigitalTwin:
             if self.counts is not None and not self._fresh:
                 self._adapt(previous, z)
         self.belief, self._fresh = belief, False
+        self.recent.append(z)
         self.history.append({'step': len(self.history), 'timestamp': timestamp, 'z': z,
                              'log_score': score, 'severity': self.severity, 'alert': self.alert,
                              **{f'p_state{j}': p for j, p in enumerate(belief)}})

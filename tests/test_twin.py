@@ -1,7 +1,7 @@
 import numpy as np
 import pytest
 
-from src.twin import DigitalTwin, Equipment
+from src.twin import DigitalTwin, Equipment, replay_observations
 
 HMM = {'startprob': np.array([1.0, 0.0, 0.0]),
        'transmat': np.array([[0.9, 0.1, 0.0], [0.0, 0.9, 0.1], [0.0, 0.0, 1.0]]),
@@ -68,3 +68,22 @@ def test_memoryless_ignores_history():
         twin.update(z)
     twin.update(0.0)
     assert np.argmax(twin.belief) == 0  # a filtering twin would still believe state 2
+
+
+def test_len_str_window_and_latency():
+    twin = make(window=3)
+    assert len(twin) == 0 and 'bearing-1' in str(twin)
+    for z in [0, 1, 2, 3, 4]:
+        twin.update(z)
+    assert len(twin) == 5
+    assert list(twin.recent) == [2, 3, 4]  # only the last 3 readings are kept
+    assert len(twin.latency_ms) == 5 and min(twin.latency_ms) >= 0
+    assert '5 readings' in str(twin) and 'recent mean 3.00' in str(twin)
+
+
+def test_replay_yields_one_reading_at_a_time():
+    stream = replay_observations([1, 2], ['a', 'b'])
+    assert next(stream) == (1.0, 'a')
+    assert list(stream) == [(2.0, 'b')]
+    with pytest.raises(ValueError):
+        list(replay_observations([1, 2], ['a']))
