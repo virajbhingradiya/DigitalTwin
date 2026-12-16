@@ -57,7 +57,7 @@ python3 -m venv .venv
 source .venv/bin/activate
 ```
 
-The prompt now starts with `(.venv)`.
+The prompt now starts with `(.venv)`. Run the `activate` line again in every new terminal. If you later see `ModuleNotFoundError`, the environment is not turned on.
 
 **Step 4. Install the libraries.** This can take several minutes.
 
@@ -120,7 +120,7 @@ python run.py --offline --quick
 
 ## Results
 
-These are from `python run.py` with seed 42. Every number is in `outputs/` after a run, and `outputs/run_config.json` records the package versions.
+These are from `python run.py` with seed 42 on Python 3.11. On Python 3.12 most numbers were the same, but some XGBoost and logistic regression scores moved by up to 0.05 because of newer library versions. Every number is in `outputs/` after a run, and `outputs/run_config.json` records the package versions.
 
 **Recorded data**
 
