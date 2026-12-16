@@ -65,7 +65,7 @@ def schedule_greedy(risk, capacity, repair_cost=12.0, failed_cost=40.0):
     gain = _gain(risk, repair_cost, failed_cost)
     x = np.zeros((n, periods), dtype=int)
     for t in range(periods):
-        free = [i for i in np.argsort(-risk[:, t]) if x[i].sum() == 0 and gain[i, t] < 0]
+        free = [i for i in sorted(range(n), key=lambda i: risk[i, t], reverse=True) if x[i].sum() == 0 and gain[i, t] < 0]
         for i in free[:int(cap[t])]:
             x[i, t] = 1
     return x
